@@ -1,0 +1,28 @@
+const idb=(mode,fn)=>new Promise((ok,no)=>{const o=indexedDB.open('kwc',1);o.onupgradeneeded=()=>o.result.createObjectStore('kv');o.onerror=()=>no(o.error);o.onsuccess=()=>{const q=fn(o.result.transaction('kv',mode).objectStore('kv'));q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)}});
+let wallReady=false;
+save=()=>{try{localStorage.kwc=JSON.stringify({...S,wall:''})}catch{alert('Penyimpanan penuh')}if(wallReady||S.wall)idb('readwrite',s=>s.put(S.wall,'wall')).catch(()=>{})};
+const addThemes=l=>l.forEach(t=>{if(Array.isArray(t)&&t.length===6&&t.slice(1).every(c=>/^[0-9a-f]{3,8}$/i.test(c))&&!TH.some(x=>x[0]===t[0]))TH.push([String(t[0]).replace(/[<>&"']/g,''),...t.slice(1)])});
+addThemes(S.extra||[]);
+function look(){const b=document.body.dataset;b.frame=S.frame||'biasa';b.pos=S.pos||'center';b.anim=S.anim??'ya'}
+const base=render;render=()=>{base();look()};
+const style=document.createElement('style');style.textContent=`[data-frame=tebal] svg>circle:first-of-type{stroke-width:13}[data-frame=tipis] svg>circle:first-of-type{stroke-width:2}[data-frame=putus] svg>circle:first-of-type{stroke-dasharray:6 4}
+.focus[data-pos=flex-start] main{justify-content:flex-start;padding-top:56px}.focus[data-pos=flex-end] main{justify-content:flex-end}
+[data-anim=ya] .hero{animation:float 4s ease-in-out infinite}@keyframes float{50%{transform:translateY(-6px)}}@media(prefers-reduced-motion:reduce){.hero{animation:none!important}}textarea{width:100%;font:inherit;padding:10px;border-radius:12px}a{color:inherit;font-weight:700}`;document.head.append(style);
+async function orient(v){const p=C?.Plugins?.ScreenOrientation;try{if(v==='bebas')await(p?p.unlock():screen.orientation.unlock());else await(p?p.lock({orientation:v}):screen.orientation.lock(v))}catch{alert('Kunci orientasi tidak didukung di sini. Coba di APK atau mode layar penuh.')}}
+V.Catatan=()=>`<div class="card"><h2>Catatan Kirana</h2><textarea id="note" rows="4" placeholder="Tulis catatan"></textarea>${B('noteadd','Simpan catatan')}</div>${(S.notes||[]).map((n,i)=>`<div class="card" style="text-align:left;white-space:pre-wrap"><small>${esc(n.d)}</small><br>${esc(n.t)}<br>${B('noteedit','Ubah',i)}${B('notedel','Hapus',i)}</div>`).join('')||'<p>Belum ada catatan. Tulis yang pertama.</p>'}`;
+Object.assign(A,{noteadd:()=>{const t=$('#note').value.trim();if(t)(S.notes??=[]).unshift({t,d:new Date().toLocaleString('id-ID')})},
+noteedit:v=>{const t=prompt('Ubah catatan',S.notes[v].t);if(t?.trim())S.notes[v].t=t},notedel:v=>{if(confirm('Hapus catatan?'))S.notes.splice(v,1)},
+getthemes:async()=>{try{const r=await fetch('themes.json?'+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;const l=await r.json();addThemes(l);S.extra=TH.slice(30);save();render();alert('Galeri tema diperbarui')}catch{alert('Gagal mengunduh tema. Periksa internet.')}},
+push:()=>gist(true),pull:()=>gist(false),forget:()=>{delete localStorage.kwcToken;delete localStorage.kwcGist},
+orient:v=>{orient(v)}});
+async function gist(up){const token=$('#tok').value.trim(),id=$('#gid').value.trim();if(!token||(!up&&!id))return alert(up?'Isi token GitHub':'Isi token dan ID Gist');localStorage.kwcToken=token;
+try{const r=await fetch('https://api.github.com/gists'+(id?'/'+encodeURIComponent(id):''),{method:up?(id?'PATCH':'POST'):'GET',cache:'no-store',headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json'},body:up?JSON.stringify({description:'KIRANA WALL CLOCK backup',public:false,files:{'kirana-clock.json':{content:JSON.stringify({...S,wall:''})}}}):undefined});
+if(!r.ok)throw Error('GitHub menolak ('+r.status+')');const j=await r.json();localStorage.kwcGist=j.id;
+if(!up){const f=j.files['kirana-clock.json'];const d=JSON.parse(f.truncated?await(await fetch(f.raw_url)).text():f.content);if(!Array.isArray(d.alarms)||!Array.isArray(d.cities))throw Error('Isi Gist bukan backup jam');if(!confirm('Timpa data di HP ini dengan data Gist?'))return;S={...DEF,...d,wall:S.wall};addThemes(S.extra||[]);save();native()}render();alert(up?'Tersimpan di Gist':'Data dipulihkan')}catch(e){alert('Sinkron gagal: '+e.message)}}
+const atur=V.Atur,pick=(k,t,o)=>`<label>${t}<select data-k="${k}">${o.map(([v,n])=>`<option value="${v}"${S[k]===v?' selected':''}>${n}</option>`).join('')}</select></label>`;
+V.Atur=()=>atur()+`<div class="card">${pick('frame','Bingkai',[['biasa','Biasa'],['tebal','Tebal'],['tipis','Tipis'],['putus','Putus-putus']])}${pick('pos','Posisi layar penuh',[['center','Tengah'],['flex-start','Atas'],['flex-end','Bawah']])}${pick('anim','Animasi',[['ya','Nyala'],['mati','Mati']])}<p>Orientasi ${B('orient','Tegak','portrait')}${B('orient','Mendatar','landscape')}${B('orient','Bebas','bebas')}</p></div>
+<div class="card"><h3>Sinkron GitHub Gist</h3><p><small>Buat token dengan izin gist saja. Gist rahasia tetap bisa dibaca siapa pun yang punya tautannya.</small></p><input id="tok" type="password" placeholder="Token GitHub" value="${esc(localStorage.kwcToken||'')}"><input id="gid" placeholder="ID Gist (kosong = buat baru)" value="${esc(localStorage.kwcGist||'')}"><br>${B('push','Kirim ke Gist')}${B('pull','Ambil dari Gist')}${B('forget','Hapus token')}</div>`;
+const tema=V.Tema;V.Tema=()=>tema()+`<p>${B('getthemes','Unduh tema tambahan')}</p>`;
+const about=V.Tentang;V.Tentang=()=>about()+`<div class="card">Game dan aplikasi ini dibuat oleh <b>KIRANA CANTIK</b>.<p>Kritik dan saran:<br><a href="https://wa.me/6285604987866" target="_blank" rel="noopener">WhatsApp 085604987866</a></p></div>`;
+idb('readonly',s=>s.get('wall')).then(w=>{if(w&&!S.wall)S.wall=w;wallReady=true;theme()}).catch(()=>{});
+render();
