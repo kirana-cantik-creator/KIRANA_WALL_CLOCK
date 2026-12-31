@@ -1,0 +1,39 @@
+name: Ekstrak ZIP ke root
+on:
+  push:
+    paths: ['*.zip']
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ekstrak
+        run: |
+          shopt -s nullglob dotglob
+          zips=(*.zip)
+          [ ${#zips[@]} -gt 0 ] || { echo "Tidak ada ZIP"; exit 0; }
+          for z in "${zips[@]}"; do
+            tmp=$(mktemp -d)
+            unzip -qo "$z" -d "$tmp"
+            src="$tmp"
+            items=("$tmp"/*)
+            if [ ${#items[@]} -eq 1 ] && [ -d "${items[0]}" ]; then src="${items[0]}"; fi
+            rm -rf "$src/.git" "$src/.github"
+            cp -a "$src"/. .
+            rm "$z"
+          done
+      - name: Commit dan terbitkan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet && exit 0
+          git commit -m "Ekstrak ZIP ke root"
+          git push
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" || echo "Pages belum aktif"
